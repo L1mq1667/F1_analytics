@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}{{ driver.full_name }} — Профиль пилота{% endblock %}
+
+{% block content %}
+<div class="profile-header panel">
+    <div class="profile-identity">
+        {% if driver.photo_url %}
+            <img
+                src="{{ driver.photo_url }}"
+                alt="{{ driver.full_name }}"
+                class="driver-avatar"
+                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+            >
+            <div class="avatar-fallback" style="display: none;">{{ driver.code }}</div>
+        {% else %}
+            <div class="avatar-fallback">{{ driver.code }}</div>
+        {% endif %}
+
+        <div>
+            <span class="code-pill large">{{ driver.code }}</span>
+            <h1>{{ driver.full_name }} {% if driver.car_number %}#{{ driver.car_number }}{% endif %}</h1>
+            <p class="muted">
+                Команда: <a href="/team/{{ driver.current_team }}"><strong>{{ driver.current_team }}</strong></a>
+                {% if driver.nationality %} • {{ driver.nationality }}{% endif %}
+                {% if driver.date_of_birth %} • Дата рождения: {{ driver.date_of_birth }}{% endif %}
+            </p>
+        </div>
+    </div>
+
+    {% if driver.instagram_url %}
+        <a href="{{ driver.instagram_url }}" target="_blank" rel="noopener" class="btn-insta">
+            Instagram пилота &rarr;
+        </a>
+    {% endif %}
+</div>
+
+{% if career %}
+<h2 class="subhead">Вся карьера в Формуле-1</h2>
+<div class="kpi-grid">
+    <div class="kpi-card"><span>Всего гонок</span><strong>{{ career.races }}</strong></div>
+    <div class="kpi-card"><span>Победы</span><strong>{{ career.wins }}</strong></div>
+    <div class="kpi-card"><span>Подиумы</span><strong>{{ career.podiums }}</strong></div>
+    <div class="kpi-card"><span>Поул-позиции</span><strong>{{ career.poles }}</strong></div>
+    <div class="kpi-card"><span>Титулы ЧМ</span><strong>{{ career.titles }}</strong></div>
+</div>
+{% endif %}
+
+<h2 class="subhead">Статистика в базе (2025–2026)</h2>
+<div class="kpi-grid">
+    <div class="kpi-card"><span>Стартов в БД</span><strong>{{ stats.starts }}</strong></div>
+    <div class="kpi-card"><span>Очков всего</span><strong>{{ stats.points }}</strong></div>
+    <div class="kpi-card"><span>Победы</span><strong>{{ stats.wins }}</strong></div>
+    <div class="kpi-card"><span>Подиумы</span><strong>{{ stats.podiums }}</strong></div>
+    <div class="kpi-card"><span>Лучший финиш</span><strong>{{ stats.best_finish }}</strong></div>
+    <div class="kpi-card"><span>Сходы (DNF)</span><strong>{{ stats.dnfs }}</strong></div>
+</div>
+
+<section class="panel">
+    <h2>История выступлений</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Сезон</th>
+                    <th>Гран-при</th>
+                    <th>Команда</th>
+                    <th>Старт</th>
+                    <th>Финиш</th>
+                    <th>Очки</th>
+                    <th>Статус</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in results %}
+                <tr>
+                    <td>{{ r.season }}</td>
+                    <td>
+                        <a href="/race/{{ r.season }}/{{ r.round_num }}">
+                            {{ races_lookup.get((r.season, r.round_num), "Этап " ~ r.round_num) }}
+                        </a>
+                    </td>
+                    <td><a href="/team/{{ r.team_name }}">{{ r.team_name }}</a></td>
+                    <td>{{ r.grid_position }}</td>
+                    <td><strong>{{ r.finish_position }}</strong></td>
+                    <td>{{ r.points | round(1) }}</td>
+                    <td>{{ r.status }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}{{ team.name }} — Профиль команды{% endblock %}
+
+{% block content %}
+<div class="profile-header panel">
+    <div class="profile-identity">
+        {% if team.logo_url %}
+            <div class="team-logo-box">
+                <img
+                    src="{{ team.logo_url }}"
+                    alt="{{ team.name }}"
+                    class="team-logo-img"
+                    onerror="this.parentElement.style.display='none';"
+                >
+            </div>
+        {% endif %}
+
+        <div>
+            <h1>{{ team.name }}</h1>
+            <p class="muted">
+                {% if team.nationality %}Страна: {{ team.nationality }}{% endif %}
+                {% if team.base_city %} • База: {{ team.base_city }}{% endif %}
+            </p>
+            {% if team.description %}
+                <p>{{ team.description }}</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card"><span>Стартов болидов</span><strong>{{ stats.entries }}</strong></div>
+    <div class="kpi-card"><span>Очков всего</span><strong>{{ stats.points }}</strong></div>
+    <div class="kpi-card"><span>Победы</span><strong>{{ stats.wins }}</strong></div>
+    <div class="kpi-card"><span>Подиумы</span><strong>{{ stats.podiums }}</strong></div>
+    <div class="kpi-card"><span>Доля сходов (DNF)</span><strong>{{ stats.dnf_rate }}%</strong></div>
+</div>
+
+<section class="panel">
+    <h2>Пилоты команды</h2>
+    <div class="driver-chips">
+        {% for d in drivers %}
+            <a href="/driver/{{ d.code }}" class="driver-chip">
+                {% if d.photo_url %}
+                    <img src="{{ d.photo_url }}" alt="{{ d.full_name }}" class="chip-avatar" onerror="this.style.display='none';">
+                {% endif %}
+                <strong>{{ d.full_name }}</strong>
+                <span class="code-pill">{{ d.code }}</span>
+            </a>
+        {% else %}
+            <p class="muted">Нет привязанных пилотов.</p>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="panel">
+    <h2>Последние результаты</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Сезон</th>
+                    <th>Гран-при</th>
+                    <th>Пилот</th>
+                    <th>Старт</th>
+                    <th>Финиш</th>
+                    <th>Очки</th>
+                    <th>Статус</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in results %}
+                <tr>
+                    <td>{{ r.season }}</td>
+                    <td>
+                        <a href="/race/{{ r.season }}/{{ r.round_num }}">
+                            {{ races_lookup.get((r.season, r.round_num), "Этап " ~ r.round_num) }}
+                        </a>
+                    </td>
+                    <td><a href="/driver/{{ r.driver_code }}">{{ r.driver_name }}</a></td>
+                    <td>{{ r.grid_position }}</td>
+                    <td><strong>{{ r.finish_position }}</strong></td>
+                    <td>{{ r.points | round(1) }}</td>
+                    <td>{{ r.status }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}F1 Analytics{% endblock %}</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header class="navbar">
+        <div class="nav-inner">
+            <a href="/schedule" class="brand">F1 Analytics</a>
+            <nav class="nav-links">
+                <a href="/schedule">Расписание и этапы</a>
+                <a href="/standings">Зачёты (Личный и Командный)</a>
+                <a href="/docs" target="_blank">API Docs</a>
+            </nav>
+            <form method="post" action="/sync" class="sync-form">
+                <button type="submit" class="btn-sync">Обновить БД</button>
+            </form>
+        </div>
+    </header>
+
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer">
+        Последняя синхронизация БД: <strong>{{ last_sync }}</strong>
+    </footer>
+</body>
+</html>

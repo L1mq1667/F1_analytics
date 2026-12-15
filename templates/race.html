@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}{{ race.grand_prix }} {{ race.season }} — F1 Analytics{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <a href="/schedule?season={{ race.season }}" class="back-link">&larr; Назад к расписанию {{ race.season }}</a>
+        <h1>Этап {{ race.round_num }}: {{ race.grand_prix }} ({{ race.season }})</h1>
+        <p class="muted">{{ race.circuit_name }} — {{ race.locality }}, {{ race.country }}</p>
+    </div>
+
+    <form class="inline-form">
+        <label for="stage-select">Перейти к этапу:</label>
+        <select id="stage-select" onchange="if (this.value) window.location.href = this.value;">
+            {% for r in all_races %}
+                <option value="/race/{{ r.season }}/{{ r.round_num }}" {% if r.round_num == race.round_num %}selected{% endif %}>
+                    {{ r.round_num }}. {{ r.grand_prix }}
+                </option>
+            {% endfor %}
+        </select>
+    </form>
+</div>
+
+<div class="info-grid">
+    <section class="panel">
+        <h2>Расписание уикенда</h2>
+        <ul class="clean-list">
+            <li><span>Практика 1 (FP1):</span> <strong>{{ race.fp1_date or "—" }}</strong></li>
+            <li><span>Квалификация:</span> <strong>{{ race.quali_date or "—" }}</strong></li>
+            <li><span>Гонка:</span> <strong>{{ race.race_date }} {{ race.race_time }}</strong></li>
+        </ul>
+    </section>
+
+    <section class="panel">
+        <h2>Погода на трассе</h2>
+        {% if weather %}
+            <p class="muted">{{ weather.mode }}</p>
+            <ul class="clean-list">
+                <li><span>Условия:</span> <strong>{{ weather.condition }}</strong></li>
+                <li><span>Температура:</span> <strong>{{ weather.temp_min }}°C ... {{ weather.temp_max }}°C</strong></li>
+                <li><span>Ветер (макс.):</span> <strong>{{ weather.wind_max }} км/ч</strong></li>
+                {% if weather.precip_prob is not none %}
+                    <li><span>Вероятность осадков:</span> <strong>{{ weather.precip_prob }}%</strong></li>
+                {% elif weather.precip_sum is not none %}
+                    <li><span>Осадки за день:</span> <strong>{{ weather.precip_sum }} мм</strong></li>
+                {% endif %}
+            </ul>
+        {% else %}
+            <p class="muted">Данные о погоде временно недоступны.</p>
+        {% endif %}
+    </section>
+</div>
+
+<section class="panel">
+    <h2>Результаты гонки</h2>
+    {% if results %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Поз.</th>
+                    <th>Пилот</th>
+                    <th>Команда</th>
+                    <th>Старт</th>
+                    <th>Круги</th>
+                    <th>Время / Статус</th>
+                    <th>Очки</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in results %}
+                <tr>
+                    <td><strong>{{ row.finish_position }}</strong></td>
+                    <td>
+                        <a href="/driver/{{ row.driver_code }}">{{ row.driver_name }}</a>
+                        <span class="code-pill">{{ row.driver_code }}</span>
+                    </td>
+                    <td><a href="/team/{{ row.team_name }}">{{ row.team_name }}</a></td>
+                    <td>{{ row.grid_position }}</td>
+                    <td>{{ row.laps }}</td>
+                    <td>{{ row.race_time or row.status }}</td>
+                    <td><strong>{{ row.points | int if row.points == row.points | int else row.points }}</strong></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        <p class="muted">Гонка ещё не завершена — результаты появятся автоматически после синхронизации.</p>
+    {% endif %}
+</section>
+
+<section class="panel">
+    <h2>Результаты свободных практик (OpenF1)</h2>
+    {% if practices %}
+        {% for session_name, rows in practices.items() %}
+        <h3 class="subhead">{{ session_name }}</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Поз.</th>
+                        <th>Пилот</th>
+                        <th>Команда</th>
+                        <th>Лучший круг</th>
+                        <th>Кругов</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in rows %}
+                    <tr>
+                        <td><strong>{{ p.position }}</strong></td>
+                        <td>
+                            {% if p.driver_code %}
+                                <a href="/driver/{{ p.driver_code }}">{{ p.driver_name }}</a>
+                            {% else %}
+                                {{ p.driver_name }}
+                            {% endif %}
+                        </td>
+                        <td>{{ p.team_name }}</td>
+                        <td><code>{{ p.best_lap }}</code></td>
+                        <td>{{ p.laps_count }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endfor %}
+    {% else %}
+        <p class="muted">Данные свободных практик для этого этапа пока не поступили из OpenF1 API.</p>
+    {% endif %}
+</section>
+{% endblock %}

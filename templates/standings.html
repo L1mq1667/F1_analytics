@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Зачёты {{ selected_season }} — F1 Analytics{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>Чемпионат Формулы-1 — {{ selected_season }}</h1>
+    <form method="get" action="/standings" class="inline-form">
+        <label for="season">Сезон:</label>
+        <select id="season" name="season" onchange="this.form.submit()">
+            {% for s in seasons %}
+                <option value="{{ s }}" {% if s == selected_season %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+        </select>
+    </form>
+</div>
+
+<div class="standings-grid">
+    <section class="panel">
+        <h2>Личный зачёт пилотов</h2>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Пилот</th>
+                        <th>Команда</th>
+                        <th>Победы</th>
+                        <th>Подиумы</th>
+                        <th>Очки</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in driver_standings %}
+                    <tr>
+                        <td><strong>{{ loop.index }}</strong></td>
+                        <td>
+                            <a href="/driver/{{ item.code }}">{{ item.name }}</a>
+                            <span class="code-pill">{{ item.code }}</span>
+                        </td>
+                        <td><a href="/team/{{ item.team }}">{{ item.team }}</a></td>
+                        <td>{{ item.wins }}</td>
+                        <td>{{ item.podiums }}</td>
+                        <td><strong>{{ item.points | round(1) }}</strong></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel">
+        <h2>Кубок конструкторов</h2>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Команда</th>
+                        <th>Победы</th>
+                        <th>Подиумы</th>
+                        <th>Очки</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in team_standings %}
+                    <tr>
+                        <td><strong>{{ loop.index }}</strong></td>
+                        <td><a href="/team/{{ item.name }}">{{ item.name }}</a></td>
+                        <td>{{ item.wins }}</td>
+                        <td>{{ item.podiums }}</td>
+                        <td><strong>{{ item.points | round(1) }}</strong></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}

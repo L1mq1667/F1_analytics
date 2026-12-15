@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Расписание этапов — F1 Analytics{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>Расписание этапов — сезон {{ selected_season }}</h1>
+    <form method="get" action="/schedule" class="inline-form">
+        <label for="season">Сезон:</label>
+        <select id="season" name="season" onchange="this.form.submit()">
+            {% for s in seasons %}
+                <option value="{{ s }}" {% if s == selected_season %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+        </select>
+    </form>
+</div>
+
+<div class="race-grid">
+    {% for race in races %}
+    <a class="race-card" href="/race/{{ race.season }}/{{ race.round_num }}">
+        <div class="race-top">
+            <span class="round-tag">Этап {{ race.round_num }}</span>
+            {% if race.round_num in finished_rounds %}
+                <span class="badge done">Есть результаты</span>
+            {% else %}
+                <span class="badge upcoming">Предстоит</span>
+            {% endif %}
+        </div>
+        <h3>{{ race.grand_prix }}</h3>
+        <p class="muted">{{ race.circuit_name }}</p>
+        <p class="muted">{{ race.locality }}{% if race.locality %}, {% endif %}{{ race.country }}</p>
+        <div class="race-dates">
+            <span>Гонка: <strong>{{ race.race_date }}</strong></span>
+            {% if race.quali_date %}
+                <span>Квалификация: {{ race.quali_date }}</span>
+            {% endif %}
+        </div>
+    </a>
+    {% endfor %}
+</div>
+{% endblock %}

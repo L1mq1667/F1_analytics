@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>F1 Analytics — Веб-сервис аналитики</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <h1>Аналитика Формулы-1 ({{ selected_season }})</h1>
+        <p>Веб-сервис для анализа результатов этапов, влияния квалификации и аудитории.</p>
+
+        <form method="get" class="filters">
+            <label>
+                Сезон:
+                <select name="season" onchange="this.form.submit()">
+                    {% for s in seasons %}
+                        <option value="{{ s }}" {% if s == selected_season %}selected{% endif %}>{{ s }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+
+            <label>
+                Команда:
+                <select name="team" onchange="this.form.submit()">
+                    <option value="ALL" {% if selected_team == "ALL" %}selected{% endif %}>Все команды</option>
+                    {% for t in teams %}
+                        <option value="{{ t }}" {% if t == selected_team %}selected{% endif %}>{{ t }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+        </form>
+
+        <div class="cards">
+            <div class="card"><span>Этапов</span><strong>{{ summary.races }}</strong></div>
+            <div class="card"><span>Пилотов</span><strong>{{ summary.drivers }}</strong></div>
+            <div class="card"><span>Сходы (DNF)</span><strong>{{ summary.dnf_rate }}%</strong></div>
+            <div class="card"><span>Корреляция старт–финиш</span><strong>{{ summary.grid_finish_corr }}</strong></div>
+            <div class="card"><span>Ср. посещаемость</span><strong>{{ avg_attendance }}</strong></div>
+        </div>
+
+        <h2>Личный зачёт</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Код</th>
+                    <th>Пилот</th>
+                    <th>Команда</th>
+                    <th>Очки</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in standings %}
+                <tr>
+                    <td>{{ row.rank }}</td>
+                    <td>{{ row.driver_code }}</td>
+                    <td>{{ row.driver_name }}</td>
+                    <td>{{ row.team }}</td>
+                    <td>{{ row.points }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</body>
+</html>
