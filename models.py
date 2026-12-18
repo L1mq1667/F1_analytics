@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import (
     Column,
     DateTime,
@@ -12,16 +12,20 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 
 DATABASE_URL = "sqlite:///./f1_analytics.db"
 
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 engine = create_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False},
+    connect_args={"check_same_thread": False, "timeout": 30},
 )
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
 
 class Race(Base):
-    """Этап чемпионата и его расписание."""
 
     __tablename__ = "races"
     __table_args__ = (UniqueConstraint("season", "round_num"),)
@@ -42,7 +46,6 @@ class Race(Base):
 
 
 class RaceResult(Base):
-    """Результат пилота в конкретной гонке."""
 
     __tablename__ = "race_results"
     __table_args__ = (UniqueConstraint("season", "round_num", "driver_code"),)
@@ -61,26 +64,7 @@ class RaceResult(Base):
     race_time = Column(String, default="")
 
 
-class PracticeResult(Base):
-    """Результаты свободных заездов (FP1, FP2, FP3)."""
-
-    __tablename__ = "practice_results"
-
-    id = Column(Integer, primary_key=True, index=True)
-    season = Column(Integer, index=True, nullable=False)
-    round_num = Column(Integer, index=True, nullable=False)
-    session_name = Column(String, nullable=False)
-    position = Column(Integer, nullable=False)
-    driver_number = Column(Integer, nullable=False)
-    driver_code = Column(String, default="")
-    driver_name = Column(String, nullable=False)
-    team_name = Column(String, default="")
-    best_lap = Column(String, default="")
-    laps_count = Column(Integer, default=0)
-
-
 class Driver(Base):
-    """Профиль пилота и его карьерная статистика."""
 
     __tablename__ = "drivers"
 
@@ -103,7 +87,6 @@ class Driver(Base):
 
 
 class Team(Base):
-    """Профиль команды."""
 
     __tablename__ = "teams"
 
@@ -115,16 +98,14 @@ class Team(Base):
 
 
 class SyncLog(Base):
-    """Журнал последнего обновления данных из API."""
 
     __tablename__ = "sync_log"
 
     id = Column(Integer, primary_key=True)
-    last_sync_at = Column(DateTime, default=datetime.utcnow)
+    last_sync_at = Column(DateTime, default=utc_now)
 
 
 class WeatherCache(Base):
-    """Кэш погоды для этапов, чтобы не обращаться к Open-Meteo при открытии."""
 
     __tablename__ = "weather_cache"
     __table_args__ = (UniqueConstraint("season", "round_num"),)
@@ -139,9 +120,8 @@ class WeatherCache(Base):
     wind_max = Column(Float, nullable=True)
     precip_prob = Column(Float, nullable=True)
     precip_sum = Column(Float, nullable=True)
-    updated_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=utc_now)
 
 
 def init_db() -> None:
-    """Создаёт все таблицы в базе данных, если их ещё нет."""
     Base.metadata.create_all(bind=engine)

@@ -4,20 +4,26 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}F1 Analytics{% endblock %}</title>
-    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/style.css?v=3">
 </head>
 <body>
     <header class="navbar">
         <div class="nav-inner">
-            <a href="/schedule" class="brand">F1 Analytics</a>
+            <a href="/" class="brand">F1 <span>Analytics</span></a>
+
             <nav class="nav-links">
-                <a href="/schedule">Расписание и этапы</a>
-                <a href="/standings">Зачёты (Личный и Командный)</a>
-                <a href="/docs" target="_blank">API Docs</a>
+                <a href="/" class="{% if request.url.path == '/' %}active{% endif %}">Главная</a>
+                <a href="/schedule" class="{% if request.url.path.startswith('/schedule') or request.url.path.startswith('/race') %}active{% endif %}">Календарь и этапы</a>
+                <a href="/standings" class="{% if request.url.path.startswith('/standings') %}active{% endif %}">Зачёты</a>
             </nav>
-            <form method="post" action="/sync" class="sync-form">
-                <button type="submit" class="btn-sync">Обновить БД</button>
-            </form>
+
+            <div class="nav-right">
+                {% if next_race %}
+                    <a href="/race/{{ next_race.season }}/{{ next_race.round_num }}" class="next-pill">
+                        Следующий: {{ next_race.grand_prix }} ({{ next_race.race_date }})
+                    </a>
+                {% endif %}
+            </div>
         </div>
     </header>
 
@@ -26,7 +32,7 @@
     </main>
 
     <footer class="footer">
-        Последняя синхронизация БД: <strong>{{ last_sync }}</strong>
+        F1 Analytics • Последняя синхронизация БД: {{ last_sync }}
     </footer>
 </body>
 </html>

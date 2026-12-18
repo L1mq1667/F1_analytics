@@ -1,11 +1,10 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 import time
 import requests
 from sqlalchemy.orm import Session
 
 from models import (
     Driver,
-    PracticeResult,
     Race,
     RaceResult,
     SessionLocal,
@@ -13,23 +12,28 @@ from models import (
     Team,
     WeatherCache,
     init_db,
+    utc_now,
 )
 
 JOLPICA_BASE = "https://api.jolpi.ca/ergast/f1"
 OPENF1_BASE = "https://api.openf1.org/v1"
 SEASONS = (2025, 2026, 2027)
 
-# Минимальные интервалы между запросами (в секундах), чтобы не упираться в лимиты
 MIN_INTERVALS = {
-    "jolpica": 0.5,   # не быстрее 2 запросов/сек
-    "openf1": 2.2,    # ~27 запросов/мин (лимит бесплатного OpenF1 — 30/мин)
-    "meteo": 0.2,     # у Open-Meteo высокий лимит
+    "jolpica": 0.6,
+    "openf1": 2.2,
+    "meteo": 0.2,
 }
 _LAST_REQUEST_AT: dict[str, float] = {}
 
 HTTP = requests.Session()
 HTTP.headers.update({"User-Agent": "F1AnalyticsStudentApp/1.0"})
 
+HISTORICAL_TITLES_BEFORE_2025 = {
+    "hamilton": 7,
+    "max_verstappen": 4,
+    "alonso": 2,
+}
 _CHAMPIONS_CACHE: dict[str, int] | None = None
 
 DRIVER_INSTAGRAMS = {
@@ -58,66 +62,18 @@ DRIVER_INSTAGRAMS = {
 }
 
 TEAM_INFO = {
-    "Mercedes": (
-        "Германия",
-        "Брэкли, Великобритания",
-        "Заводская команда Mercedes-AMG.",
-    ),
-    "Ferrari": (
-        "Италия",
-        "Маранелло, Италия",
-        "Старейшая команда чемпионата.",
-    ),
-    "Red Bull": (
-        "Австрия",
-        "Милтон-Кинс, Великобритания",
-        "Топ-команда современной эры.",
-    ),
-    "McLaren": (
-        "Великобритания",
-        "Уокинг, Великобритания",
-        "Одна из самых титулованных команд.",
-    ),
-    "Aston Martin": (
-        "Великобритания",
-        "Сильверстоун, Великобритания",
-        "Британская заводская команда.",
-    ),
-    "Alpine F1 Team": (
-        "Франция",
-        "Энстоун, Великобритания",
-        "Французская заводская команда.",
-    ),
-    "Williams": (
-        "Великобритания",
-        "Гроув, Великобритания",
-        "Историческая британская команда.",
-    ),
-    "RB F1 Team": (
-        "Италия",
-        "Фаэнца, Италия",
-        "Младшая команда системы Red Bull.",
-    ),
-    "Haas F1 Team": (
-        "США",
-        "Каннаполис, США",
-        "Американская команда в Формуле-1.",
-    ),
-    "Sauber": (
-        "Швейцария",
-        "Хинвиль, Швейцария",
-        "Швейцарская команда, ставшая базой для заводского проекта Audi.",
-    ),
-    "Audi": (
-        "Германия",
-        "Нойбург / Хинвиль",
-        "Заводская команда Audi в Формуле-1.",
-    ),
-    "Cadillac F1 Team": (
-        "США",
-        "Фишерс / Сильверстоун",
-        "Американская заводская команда General Motors.",
-    ),
+    "Mercedes": ("Германия", "Брэкли, Великобритания", "Заводская команда Mercedes-AMG."),
+    "Ferrari": ("Италия", "Маранелло, Италия", "Старейшая команда чемпионата."),
+    "Red Bull": ("Австрия", "Милтон-Кинс, Великобритания", "Топ-команда современной эры."),
+    "McLaren": ("Великобритания", "Уокинг, Великобритания", "Одна из самых титулованных команд."),
+    "Aston Martin": ("Великобритания", "Сильверстоун, Великобритания", "Британская заводская команда."),
+    "Alpine F1 Team": ("Франция", "Энстоун, Великобритания", "Французская заводская команда."),
+    "Williams": ("Великобритания", "Гроув, Великобритания", "Историческая британская команда."),
+    "RB F1 Team": ("Италия", "Фаэнца, Италия", "Младшая команда системы Red Bull."),
+    "Haas F1 Team": ("США", "Каннаполис, США", "Американская команда в Формуле-1."),
+    "Sauber": ("Швейцария", "Хинвиль, Швейцария", "Швейцарская команда, база проекта Audi."),
+    "Audi": ("Германия", "Нойбург / Хинвиль", "Заводская команда Audi в Формуле-1."),
+    "Cadillac F1 Team": ("США", "Фишерс / Сильверстоун", "Американская заводская команда General Motors."),
 }
 
 TEAM_LOGOS = {
@@ -177,35 +133,19 @@ SCHEDULE_2027_FALLBACK = [
 ]
 
 
-def utc_now() -> datetime:
-    """Возвращает текущее время в UTC без устаревшего utcnow()."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
-
-
 def safe_int(value, default: int = 0) -> int:
-    """Безопасно переводит значение в int."""
     try:
         return int(value)
     except (TypeError, ValueError):
         return default
 
 
-def format_lap_time(seconds: float | None) -> str:
-    """Переводит время круга в секундах в формат М:СС.ммм."""
-    if seconds is None:
-        return "-"
-    minutes = int(seconds // 60)
-    rem = seconds % 60
-    return f"{minutes}:{rem:06.3f}"
-
-
 def _safe_get(
     url: str,
     api_name: str,
     params: dict | None = None,
-    timeout: int = 15,
+    timeout: int = 30,
 ) -> requests.Response:
-    """Выполняет GET-запрос с гарантированным интервалом и обработкой 429."""
     min_gap = MIN_INTERVALS.get(api_name, 0.5)
 
     for attempt in range(5):
@@ -213,7 +153,18 @@ def _safe_get(
         if elapsed < min_gap:
             time.sleep(min_gap - elapsed)
 
-        resp = HTTP.get(url, params=params, timeout=timeout)
+        try:
+            resp = HTTP.get(url, params=params, timeout=timeout)
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            _LAST_REQUEST_AT[api_name] = time.monotonic()
+            wait_seconds = 3 * (attempt + 1)
+            print(
+                f"[{api_name}] Таймаут/обрыв ({exc.__class__.__name__}), "
+                f"повтор через {wait_seconds} сек..."
+            )
+            time.sleep(wait_seconds)
+            continue
+
         _LAST_REQUEST_AT[api_name] = time.monotonic()
 
         if resp.status_code == 429:
@@ -235,7 +186,6 @@ def _safe_get(
 
 
 def seed_2027_fallback(db: Session) -> None:
-    """Сохраняет расписание 2027 года из встроенного календаря FIA."""
     for item in SCHEDULE_2027_FALLBACK:
         (
             round_num,
@@ -267,7 +217,7 @@ def seed_2027_fallback(db: Session) -> None:
 
 
 def sync_season_schedule(db: Session, season: int) -> None:
-    """Загружает календарь этапов за сезон из Jolpica API (или fallback для 2027)."""
+    print(f"Загрузка сезона {season}")
     races = []
     try:
         url = f"{JOLPICA_BASE}/{season}.json"
@@ -301,7 +251,6 @@ def sync_season_schedule(db: Session, season: int) -> None:
         race.locality = location.get("locality", "")
         race.race_date = item["date"]
         race.race_time = item.get("time", "").replace("Z", " UTC")
-        race.fp1_date = item.get("FirstPractice", {}).get("date", "")
         race.quali_date = item.get("Qualifying", {}).get("date", "")
         race.lat = float(location["lat"]) if location.get("lat") else None
         race.lon = float(location["long"]) if location.get("long") else None
@@ -317,7 +266,6 @@ def _save_race_results_batch(
     drivers_cache: dict[str, Driver],
     teams_cache: dict[str, Team],
 ) -> None:
-    """Сохраняет пакет результатов гонок в БД без дублей."""
     for race_item in races_data:
         round_num = safe_int(race_item.get("round"))
         for res in race_item.get("Results", []):
@@ -379,7 +327,6 @@ def _save_race_results_batch(
 
 
 def sync_season_results(db: Session, season: int) -> None:
-    """Полностью загружает результаты сезона из Jolpica API."""
     existing_results = {
         (r.round_num, r.driver_code)
         for r in db.query(RaceResult.round_num, RaceResult.driver_code)
@@ -390,7 +337,7 @@ def sync_season_results(db: Session, season: int) -> None:
     teams_cache = {t.name: t for t in db.query(Team).all()}
 
     offset = 0
-    limit = 100
+    limit = 50
 
     while True:
         url = f"{JOLPICA_BASE}/{season}/results.json"
@@ -411,12 +358,12 @@ def sync_season_results(db: Session, season: int) -> None:
         db.commit()
 
         offset += limit
+        print(f"[Результаты {season}] Загружено {min(offset, total)}/{total}")
         if offset >= total:
             break
 
 
 def sync_single_round(db: Session, season: int, round_num: int) -> None:
-    """Точечно загружает результаты одного нового этапа."""
     url = f"{JOLPICA_BASE}/{season}/{round_num}/results.json"
     try:
         response = _safe_get(url, api_name="jolpica")
@@ -443,7 +390,6 @@ def sync_single_round(db: Session, season: int, round_num: int) -> None:
 
 
 def get_pending_passed_rounds(db: Session) -> list[tuple[int, int]]:
-    """Возвращает этапы, дата которых прошла, но результатов ещё нет в БД."""
     today_str = date.today().isoformat()
     passed_races = (
         db.query(Race.season, Race.round_num)
@@ -463,23 +409,11 @@ def get_pending_passed_rounds(db: Session) -> list[tuple[int, int]]:
     ]
 
 
-def get_next_race(db: Session) -> Race | None:
-    """Находит ближайший предстоящий этап по календарю."""
-    today_str = date.today().isoformat()
-    return (
-        db.query(Race)
-        .filter(Race.race_date >= today_str)
-        .order_by(Race.race_date)
-        .first()
-    )
-
-
 def sync_if_needed(
     db: Session,
     seasons: tuple[int, ...] = SEASONS,
     force: bool = False,
 ) -> bool:
-    """Обновляет БД только при пустых сезонах или после даты нового этапа."""
     existing_seasons = {row[0] for row in db.query(Race.season).distinct().all()}
     missing_seasons = [s for s in seasons if s not in existing_seasons]
 
@@ -526,7 +460,6 @@ def sync_if_needed(
 
 
 def get_stage_weather(db: Session, race: Race) -> dict | None:
-    """Берёт погоду этапа из кэша БД или запрашивает у Open-Meteo."""
     if race.lat is None or race.lon is None:
         return None
 
@@ -582,7 +515,7 @@ def get_stage_weather(db: Session, race: Race) -> dict | None:
                 "start_date": race.race_date,
                 "end_date": race.race_date,
             }
-            mode = "Погода в день гонки (архив)"
+            mode = "Погода в день гонки"
         else:
             url = "https://api.open-meteo.com/v1/forecast"
             params = {
@@ -598,7 +531,7 @@ def get_stage_weather(db: Session, race: Race) -> dict | None:
             }
             mode = "Текущий прогноз на трассе"
 
-        resp = _safe_get(url, api_name="meteo", params=params, timeout=10)
+        resp = _safe_get(url, api_name="meteo", params=params, timeout=20)
         daily = resp.json().get("daily", {})
         if not daily or not daily.get("temperature_2m_max"):
             return None
@@ -633,39 +566,59 @@ def get_stage_weather(db: Session, race: Race) -> dict | None:
 
 
 def _fetch_jolpica_total(path: str) -> int:
-    """Возвращает общее число записей (MRData.total) по эндпоинту Jolpica."""
     url = f"{JOLPICA_BASE}/{path}"
     response = _safe_get(url, api_name="jolpica", params={"limit": 1})
     return int(response.json()["MRData"]["total"])
 
 
-def _get_champions_map() -> dict[str, int]:
-    """Загружает количество титулов по всем чемпионам Ф1 одним запросом."""
+def _get_champions_map(db: Session) -> dict[str, int]:
     global _CHAMPIONS_CACHE
     if _CHAMPIONS_CACHE is not None:
         return _CHAMPIONS_CACHE
 
-    result: dict[str, int] = {}
-    url = f"{JOLPICA_BASE}/driverStandings/1.json"
-    try:
-        response = _safe_get(url, api_name="jolpica", params={"limit": 100})
-        standings_lists = (
-            response.json()["MRData"]["StandingsTable"]["StandingsLists"]
+    result = dict(HISTORICAL_TITLES_BEFORE_2025)
+    today_str = date.today().isoformat()
+
+    seasons = [
+        row[0]
+        for row in db.query(Race.season)
+        .filter(Race.season >= 2025)
+        .distinct()
+        .order_by(Race.season)
+        .all()
+    ]
+
+    for season in seasons:
+        last_race = (
+            db.query(Race)
+            .filter_by(season=season)
+            .order_by(Race.round_num.desc())
+            .first()
         )
-        for season_entry in standings_lists:
-            for standing in season_entry.get("DriverStandings", []):
-                d_id = standing.get("Driver", {}).get("driverId")
-                if d_id:
-                    result[d_id] = result.get(d_id, 0) + 1
-    except requests.RequestException as exc:
-        print(f"Не удалось загрузить таблицу чемпионов: {exc}")
+        if last_race is None or last_race.race_date > today_str:
+            continue
+
+        url = f"{JOLPICA_BASE}/{season}/driverstandings/1.json"
+        try:
+            resp = _safe_get(url, api_name="jolpica")
+            standings_lists = (
+                resp.json()["MRData"]["StandingsTable"]["StandingsLists"]
+            )
+            if standings_lists:
+                top = standings_lists[0].get("DriverStandings", [])
+                if top:
+                    winner_id = top[0].get("Driver", {}).get("driverId")
+                    if winner_id:
+                        result[winner_id] = result.get(winner_id, 0) + 1
+                        print(f"[Чемпион {season}] {winner_id}")
+        except requests.RequestException as exc:
+            print(f"[Титулы {season}] Ошибка Jolpica: {exc}")
 
     _CHAMPIONS_CACHE = result
     return result
 
 
 def _resolve_driver_id(db: Session, driver: Driver) -> str:
-    """Находит driver_id через список пилотов Jolpica, если он пуст в БД."""
     if driver.driver_id:
         return driver.driver_id
 
@@ -688,7 +641,6 @@ def _resolve_driver_id(db: Session, driver: Driver) -> str:
 
 
 def get_or_fetch_driver_career(db: Session, driver: Driver) -> dict | None:
-    """Берёт карьерную статистику пилота из БД или загружает из Jolpica API."""
     d_id = _resolve_driver_id(db, driver)
     if not d_id:
         print(f"Не удалось найти driver_id для пилота {driver.code}")
@@ -718,7 +670,7 @@ def get_or_fetch_driver_career(db: Session, driver: Driver) -> dict | None:
         second = _fetch_jolpica_total(f"drivers/{d_id}/results/2.json")
         third = _fetch_jolpica_total(f"drivers/{d_id}/results/3.json")
         poles = _fetch_jolpica_total(f"drivers/{d_id}/qualifying/1.json")
-        titles = _get_champions_map().get(d_id, 0)
+        titles = _get_champions_map(db).get(d_id, 0)
     except requests.RequestException as exc:
         print(f"Ошибка загрузки карьеры {d_id}: {exc}")
         if driver.career_races is None:
@@ -752,12 +704,15 @@ def sync_all_driver_careers(
     db: Session,
     force_refresh: bool = False,
 ) -> None:
-    """Скачивает карьерную статистику для всех пилотов из БД."""
+    champions = _get_champions_map(db)
     drivers = db.query(Driver).order_by(Driver.code).all()
     total = len(drivers)
 
     for idx, driver in enumerate(drivers, start=1):
         if not force_refresh and driver.career_races is not None:
+            d_id = _resolve_driver_id(db, driver)
+            if d_id:
+                driver.career_titles = champions.get(d_id, 0)
             continue
 
         print(f"[Карьера {idx}/{total}] Загрузка {driver.code}...")
@@ -765,9 +720,10 @@ def sync_all_driver_careers(
             driver.career_updated_at = None
         get_or_fetch_driver_career(db, driver)
 
+    db.commit()
+
 
 def sync_all_weather(db: Session) -> None:
-    """Скачивает погоду для всех прошедших и ближайших этапов в WeatherCache."""
     today = date.today()
     limit_date = (today + timedelta(days=15)).isoformat()
     races = (
@@ -791,7 +747,6 @@ def sync_all_weather(db: Session) -> None:
 
 
 def sync_driver_photos_and_logos(db: Session) -> None:
-    """Обновляет логотипы команд и загружает фото пилотов из OpenF1 API."""
     for team in db.query(Team).all():
         if not team.logo_url and team.name in TEAM_LOGOS:
             team.logo_url = TEAM_LOGOS[team.name]
@@ -805,7 +760,6 @@ def sync_driver_photos_and_logos(db: Session) -> None:
     if not drivers_without_photo:
         return
 
-    print("[Медиа] Загрузка фотографий пилотов из OpenF1...")
     by_code = {d.code.upper(): d for d in drivers_without_photo}
 
     try:
@@ -829,128 +783,13 @@ def sync_driver_photos_and_logos(db: Session) -> None:
             updated_count += 1
 
     db.commit()
-    print(f"[Медиа] Сохранено фотографий пилотов: {updated_count}")
-
-
-def sync_all_practices(
-    db: Session,
-    seasons: tuple[int, ...] = (2025, 2026),
-) -> None:
-    """Скачивает результаты практик (FP1-FP3) для всех прошедших этапов."""
-    today = date.today()
-    cached_rounds = {
-        (p.season, p.round_num)
-        for p in db.query(
-            PracticeResult.season, PracticeResult.round_num
-        )
-        .distinct()
-        .all()
-    }
-
-    for season in seasons:
-        races = (
-            db.query(Race)
-            .filter(Race.season == season, Race.race_date <= today.isoformat())
-            .order_by(Race.round_num)
-            .all()
-        )
-        missing_races = [
-            r for r in races if (r.season, r.round_num) not in cached_rounds
-        ]
-        if not missing_races:
-            continue
-
-        try:
-            sess_resp = _safe_get(
-                f"{OPENF1_BASE}/sessions",
-                api_name="openf1",
-                params={"season_year": season, "session_type": "Practice"},
-            )
-            all_sessions = sess_resp.json()
-        except requests.RequestException as exc:
-            print(f"[Практики {season}] Ошибка OpenF1: {exc}")
-            continue
-
-        for race in missing_races:
-            race_day = date.fromisoformat(race.race_date)
-            matched = []
-            for s in all_sessions:
-                start_str = s.get("date_start", "")[:10]
-                if not start_str:
-                    continue
-                sess_day = date.fromisoformat(start_str)
-                if 0 <= (race_day - sess_day).days <= 3:
-                    matched.append(s)
-
-            if not matched:
-                continue
-
-            print(
-                f"[Практики] {season} Этап {race.round_num}: {race.grand_prix}"
-            )
-            for s in matched:
-                s_key = s["session_key"]
-                s_name = s["session_name"]
-                try:
-                    d_resp = _safe_get(
-                        f"{OPENF1_BASE}/drivers",
-                        api_name="openf1",
-                        params={"session_key": s_key},
-                    )
-                    l_resp = _safe_get(
-                        f"{OPENF1_BASE}/laps",
-                        api_name="openf1",
-                        params={"session_key": s_key},
-                    )
-                except requests.RequestException as exc:
-                    print(f"  Пропуск {s_name}: {exc}")
-                    continue
-
-                drivers_map = {
-                    d["driver_number"]: d for d in d_resp.json()
-                }
-                best_laps: dict[int, float] = {}
-                laps_count: dict[int, int] = {}
-
-                for lap in l_resp.json():
-                    num = lap.get("driver_number")
-                    dur = lap.get("lap_duration")
-                    if num is None:
-                        continue
-                    laps_count[num] = laps_count.get(num, 0) + 1
-                    if dur is not None and (
-                        num not in best_laps or dur < best_laps[num]
-                    ):
-                        best_laps[num] = dur
-
-                sorted_nums = sorted(best_laps, key=lambda n: best_laps[n])
-                for pos, num in enumerate(sorted_nums, start=1):
-                    d_info = drivers_map.get(num, {})
-                    db.add(
-                        PracticeResult(
-                            season=season,
-                            round_num=race.round_num,
-                            session_name=s_name,
-                            position=pos,
-                            driver_number=num,
-                            driver_code=d_info.get("name_acronym", ""),
-                            driver_name=d_info.get("full_name", f"Пилот #{num}"),
-                            team_name=d_info.get("team_name", ""),
-                            best_lap=format_lap_time(best_laps[num]),
-                            laps_count=laps_count.get(num, 0),
-                        )
-                    )
-
-            db.commit()
 
 
 def sync_everything(db: Session, force: bool = False) -> bool:
-    """Полная синхронизация: этапы, результаты, карьеры, фото, погода и практики."""
     races_updated = sync_if_needed(db, force=force)
     sync_driver_photos_and_logos(db)
     sync_all_driver_careers(db, force_refresh=races_updated or force)
     sync_all_weather(db)
-    sync_all_practices(db)
     return races_updated
 
 
@@ -958,8 +797,7 @@ if __name__ == "__main__":
     init_db()
     session = SessionLocal()
     try:
-        print("Запуск полной загрузки данных в локальную БД...")
         sync_everything(session, force=False)
-        print("Готово! Вся информация сохранена в f1_analytics.db.")
+        print("Вся информация сохранена в f1_analytics.db.")
     finally:
         session.close()

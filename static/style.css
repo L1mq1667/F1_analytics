@@ -38,8 +38,12 @@ a:hover {
 .brand {
     color: #ffffff;
     font-size: 20px;
-    font-weight: 700;
+    font-weight: 800;
     letter-spacing: 0.4px;
+}
+
+.brand span {
+    color: #e10600;
 }
 
 .brand:hover {
@@ -48,17 +52,43 @@ a:hover {
 
 .nav-links {
     display: flex;
-    gap: 20px;
+    gap: 18px;
     flex-wrap: wrap;
+    align-items: center;
 }
 
 .nav-links a {
-    color: #e5e7eb;
-    font-weight: 500;
+    color: #d1d5db;
+    font-weight: 600;
+    padding: 4px 2px;
+    border-bottom: 2px solid transparent;
 }
 
-.nav-links a:hover {
+.nav-links a:hover,
+.nav-links a.active {
     color: #ffffff;
+    text-decoration: none;
+    border-bottom-color: #e10600;
+}
+
+.nav-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.next-pill {
+    font-size: 12px;
+    background: #232332;
+    color: #e5e7eb;
+    padding: 6px 10px;
+    border-radius: 999px;
+}
+
+.next-pill:hover {
+    color: #ffffff;
+    background: #2e2e42;
+    text-decoration: none;
 }
 
 .btn-sync {
@@ -111,7 +141,7 @@ select {
 
 .panel {
     background: #ffffff;
-    border-radius: 10px;
+    border-radius: 12px;
     padding: 20px;
     margin-bottom: 20px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
@@ -218,6 +248,7 @@ select {
 .clean-list li {
     display: flex;
     justify-content: space-between;
+    gap: 12px;
     padding: 8px 0;
     border-bottom: 1px solid #f1f5f9;
 }
@@ -261,92 +292,21 @@ th {
     margin-bottom: 6px;
 }
 
+.color-bar {
+    display: inline-block;
+    width: 4px;
+    height: 16px;
+    border-radius: 2px;
+    vertical-align: middle;
+    margin-right: 8px;
+}
+
 .profile-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
     gap: 16px;
-}
-
-.btn-insta {
-    background: linear-gradient(45deg, #f09433, #dc2743, #bc1888);
-    color: #ffffff;
-    padding: 10px 16px;
-    border-radius: 8px;
-    font-weight: 600;
-}
-
-.btn-insta:hover {
-    text-decoration: none;
-    opacity: 0.92;
-}
-
-.kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 12px;
-    margin-bottom: 20px;
-}
-
-.kpi-card {
-    background: #ffffff;
-    border-radius: 10px;
-    padding: 16px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.kpi-card span {
-    font-size: 13px;
-    color: #64748b;
-}
-
-.kpi-card strong {
-    font-size: 24px;
-}
-
-.driver-chips {
-    display: flex;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-
-.driver-chip {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    padding: 10px 14px;
-    border-radius: 8px;
-    color: #181a1f;
-}
-
-.driver-chip:hover {
-    border-color: #e10600;
-    text-decoration: none;
-}
-
-.muted {
-    color: #64748b;
-    margin: 4px 0;
-}
-
-.back-link {
-    font-size: 13px;
-    font-weight: 600;
-}
-
-.subhead {
-    margin: 18px 0 8px;
-    font-size: 16px;
-}
-
-.footer {
-    text-align: center;
-    padding: 20px;
-    color: #64748b;
-    font-size: 13px;
 }
 
 .profile-identity {
@@ -400,10 +360,65 @@ th {
     object-fit: contain;
 }
 
+.btn-insta {
+    background: linear-gradient(45deg, #f09433, #dc2743, #bc1888);
+    color: #ffffff;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-weight: 600;
+}
+
+.btn-insta:hover {
+    text-decoration: none;
+    opacity: 0.92;
+}
+
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.kpi-card {
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.kpi-card span {
+    font-size: 13px;
+    color: #64748b;
+}
+
+.kpi-card strong {
+    font-size: 22px;
+}
+
+.driver-chips {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
 .driver-chip {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    padding: 10px 14px;
+    border-radius: 8px;
+    color: #181a1f;
     display: inline-flex;
     align-items: center;
     gap: 8px;
+}
+
+.driver-chip:hover {
+    border-color: #e10600;
+    text-decoration: none;
 }
 
 .chip-avatar {
@@ -413,4 +428,322 @@ th {
     object-fit: cover;
     object-position: top center;
     background: #15151e;
+}
+
+.muted {
+    color: #64748b;
+    margin: 4px 0;
+}
+
+.back-link {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.subhead {
+    margin: 18px 0 10px;
+    font-size: 16px;
+}
+
+.footer {
+    text-align: center;
+    padding: 20px;
+    color: #64748b;
+    font-size: 13px;
+}
+
+/* Главная страница и график позиций */
+.home-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+}
+
+.home-header h1 {
+    margin: 0 0 4px;
+    font-size: 28px;
+}
+
+.season-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.season-tab {
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #15151e;
+    text-decoration: none;
+    font-weight: 700;
+    border: 1px solid #d9dce3;
+}
+
+.season-tab:hover {
+    text-decoration: none;
+    border-color: #e10600;
+}
+
+.season-tab.active {
+    background: #e10600;
+    color: #ffffff;
+    border-color: #e10600;
+}
+
+.home-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(290px, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+
+@media (max-width: 960px) {
+    .home-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.pos-chart-card {
+    background: #14141b;
+    color: #f3f4f6;
+    border-radius: 16px;
+    padding: 22px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+}
+
+.pos-chart-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.pos-chart-kicker {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #e10600;
+}
+
+.pos-chart-card h2 {
+    margin: 4px 0;
+    color: #ffffff;
+    font-size: 22px;
+}
+
+.pos-chart-sub {
+    margin: 0;
+    color: #9ca3af;
+    font-size: 14px;
+}
+
+.race-picker select {
+    background: #20202b;
+    color: #ffffff;
+    border: 1px solid #323244;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.pos-legend {
+    display: flex;
+    gap: 18px;
+    margin: 14px 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+    flex-wrap: wrap;
+}
+
+.leg-gain { color: #22c55e; }
+.leg-loss { color: #ef4444; }
+.leg-hold { color: #9ca3af; }
+
+.pos-svg-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.pos-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+.pos-col-label {
+    fill: #9ca3af;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+}
+
+.pos-ribbon {
+    fill: none;
+    stroke-width: 12;
+    stroke-linecap: round;
+    opacity: 0.65;
+    transition: opacity 0.18s ease, stroke-width 0.18s ease;
+    cursor: pointer;
+}
+
+.pos-ribbon.pos-hold {
+    opacity: 0.25;
+}
+
+.pos-svg.is-hovering .pos-ribbon {
+    opacity: 0.1;
+}
+
+.pos-svg.is-hovering .pos-ribbon.is-active {
+    opacity: 0.95;
+    stroke-width: 15;
+}
+
+.pos-node,
+.pos-node:hover {
+    text-decoration: none;
+    transition: opacity 0.18s ease;
+}
+
+.pos-svg.is-hovering .pos-node {
+    opacity: 0.35;
+}
+
+.pos-svg.is-hovering .pos-node.is-active {
+    opacity: 1;
+}
+
+.pos-num {
+    fill: #9ca3af;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.pos-code {
+    fill: #f9fafb;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.pos-delta {
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.pos-delta.gain { fill: #22c55e; }
+.pos-delta.loss { fill: #ef4444; }
+
+.pos-chart-footer {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #262635;
+    text-align: right;
+}
+
+.pos-detail-link {
+    color: #f3f4f6;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.pos-detail-link:hover {
+    color: #e10600;
+}
+
+.pos-empty {
+    color: #9ca3af;
+    padding: 24px 0;
+}
+
+.home-side {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.panel-head-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.panel-head-row h2 {
+    margin: 0;
+}
+
+.mini-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.mini-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    text-decoration: none;
+    color: inherit;
+    background: #f6f7f9;
+    transition: background 0.15s ease;
+}
+
+.mini-row:hover {
+    background: #eceef3;
+    text-decoration: none;
+}
+
+.mini-rank {
+    width: 20px;
+    font-weight: 700;
+    color: #6b7280;
+}
+
+.team-dot {
+    width: 10px;
+    height: 24px;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+.mini-name {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+.mini-pts {
+    font-weight: 800;
+    font-size: 15px;
+}
+
+.pos-cell {
+    white-space: nowrap;
+}
+
+.pos-note {
+    margin-left: 4px;
+    font-size: 12px;
+    color: #64748b;
+    font-weight: 500;
+}
+
+.delta-gain {
+    color: #16a34a;
+    font-weight: 700;
+}
+
+.delta-loss {
+    color: #dc2626;
+    font-weight: 700;
 }

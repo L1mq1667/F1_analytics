@@ -80,7 +80,7 @@
                         </a>
                     </td>
                     <td><a href="/team/{{ r.team_name }}">{{ r.team_name }}</a></td>
-                    <td>{{ r.grid_position }}</td>
+                    <td>{{ "PL" if r.grid_position == 0 else r.grid_position }}</td>
                     <td><strong>{{ r.finish_position }}</strong></td>
                     <td>{{ r.points | round(1) }}</td>
                     <td>{{ r.status }}</td>

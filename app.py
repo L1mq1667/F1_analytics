@@ -1,16 +1,14 @@
-import asyncio
-from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import desc
 
 from models import (
     Driver,
-    PracticeResult,
     Race,
     RaceResult,
     SessionLocal,
@@ -19,54 +17,43 @@ from models import (
     WeatherCache,
     init_db,
 )
-from sync import get_next_race, sync_everything
 
 BASE_DIR = Path(__file__).resolve().parent
 
+TEAM_COLORS = {
+    "Red Bull": "#3671C6",
+    "Mercedes": "#27F4D2",
+    "Ferrari": "#E8002D",
+    "McLaren": "#FF8000",
+    "Aston Martin": "#229971",
+    "Alpine F1 Team": "#FF87BC",
+    "Williams": "#64C4FF",
+    "RB F1 Team": "#6692FF",
+    "Haas F1 Team": "#B6BABD",
+    "Sauber": "#52E252",
+    "Audi": "#E10600",
+    "Cadillac F1 Team": "#D4AF37",
+}
 
-def sync_database_safe(force: bool = False) -> None:
-    """Проверяет и обновляет БД в фоне после даты нового этапа."""
-    db = SessionLocal()
-    try:
-        updated = sync_everything(db, force=force)
-        if updated:
-            print("База данных успешно обновлена.")
-        else:
-            print("Обновление не требуется — все данные актуальны в БД.")
-    except Exception as exc:
-        print(f"Ошибка при обновлении данных: {exc}")
-    finally:
-        db.close()
-
-
-async def periodic_sync_worker() -> None:
-    """Фоновая задача: проверяет обновления раз в сутки."""
-    while True:
-        await asyncio.sleep(60 * 60 * 24)
-        await asyncio.to_thread(sync_database_safe, False)
-
-
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-    """Инициализирует БД и запускает фоновую проверку без задержки старта."""
-    init_db()
-    asyncio.create_task(asyncio.to_thread(sync_database_safe, False))
-    task = asyncio.create_task(periodic_sync_worker())
-    try:
-        yield
-    finally:
-        task.cancel()
-
-
-app = FastAPI(title="F1 Analytics Service", lifespan=lifespan)
+init_db()
+app = FastAPI(title="F1 Analytics Service")
 
 (BASE_DIR / "static").mkdir(exist_ok=True)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
 
+def get_next_race(db) -> Race | None:
+    today_str = date.today().isoformat()
+    return (
+        db.query(Race)
+        .filter(Race.race_date >= today_str)
+        .order_by(Race.race_date)
+        .first()
+    )
+
+
 def get_common_context(db) -> dict:
-    """Возвращает общие данные для шапки и подвала всех страниц."""
     seasons_rows = (
         db.query(Race.season).distinct().order_by(desc(Race.season)).all()
     )
@@ -77,16 +64,14 @@ def get_common_context(db) -> dict:
         if last_log
         else "нет данных"
     )
-    next_race = get_next_race(db)
     return {
         "seasons": seasons,
         "last_sync": last_sync,
-        "next_race": next_race,
+        "next_race": get_next_race(db),
     }
 
 
 def is_dnf_status(status: str) -> bool:
-    """Определяет, является ли статус финиша сходом (DNF)."""
     if status == "Finished":
         return False
     if "Lap" in str(status):
@@ -94,10 +79,224 @@ def is_dnf_status(status: str) -> bool:
     return True
 
 
+def build_position_chart(results: list[RaceResult]) -> dict | None:
+    if not results:
+        return None
+
+    grid_sorted = sorted(
+        results,
+        key=lambda r: (r.grid_position == 0, r.grid_position, r.finish_position),
+    )
+    finish_sorted = sorted(
+        results,
+        key=lambda r: (r.finish_position == 0, r.finish_position),
+    )
+
+    row_h = 30
+    header_h = 34
+    pad_bottom = 16
+    grid_y_map: dict[str, tuple[int, int]] = {}
+    finish_y_map: dict[str, tuple[int, int]] = {}
+
+    left_rows = []
+    for idx, r in enumerate(grid_sorted, start=1):
+        y = header_h + (idx - 1) * row_h + row_h // 2
+        grid_y_map[r.driver_code] = (idx, y)
+        left_rows.append(
+            {
+                "pos_label": "PL" if r.grid_position == 0 else str(r.grid_position),
+                "code": r.driver_code,
+                "name": r.driver_name,
+                "color": TEAM_COLORS.get(r.team_name, "#888899"),
+                "y": y,
+            }
+        )
+
+    right_rows = []
+    for idx, r in enumerate(finish_sorted, start=1):
+        y = header_h + (idx - 1) * row_h + row_h // 2
+        finish_y_map[r.driver_code] = (idx, y)
+        grid_idx, _ = grid_y_map[r.driver_code]
+        delta = grid_idx - idx
+        right_rows.append(
+            {
+                "pos_label": str(r.finish_position or idx),
+                "code": r.driver_code,
+                "name": r.driver_name,
+                "color": TEAM_COLORS.get(r.team_name, "#888899"),
+                "y": y,
+                "delta": delta,
+                "dnf": is_dnf_status(r.status),
+            }
+        )
+
+    paths = []
+    for r in finish_sorted:
+        code = r.driver_code
+        grid_idx, y1 = grid_y_map[code]
+        fin_idx, y2 = finish_y_map[code]
+        delta = grid_idx - fin_idx
+
+        if delta > 0:
+            kind, stroke, z_order = "gain", "#22c55e", 2
+        elif delta < 0:
+            kind, stroke, z_order = "loss", "#ef4444", 1
+        else:
+            kind, stroke, z_order = "hold", "#525260", 0
+
+        paths.append(
+            {
+                "code": code,
+                "name": r.driver_name,
+                "kind": kind,
+                "stroke": stroke,
+                "z_order": z_order,
+                "delta": delta,
+                "d": f"M 136 {y1} C 280 {y1}, 400 {y2}, 544 {y2}",
+            }
+        )
+
+    paths.sort(key=lambda item: item["z_order"])
+
+    return {
+        "height": header_h + len(results) * row_h + pad_bottom,
+        "left_rows": left_rows,
+        "right_rows": right_rows,
+        "paths": paths,
+    }
+
+
 @app.get("/", response_class=HTMLResponse)
+def home_page(
+    request: Request,
+    season: int | None = Query(default=None),
+    round_num: int | None = Query(default=None),
+):
+    db = SessionLocal()
+    try:
+        common = get_common_context(db)
+
+        seasons_with_results = [
+            row[0]
+            for row in db.query(RaceResult.season)
+            .distinct()
+            .order_by(desc(RaceResult.season))
+            .all()
+        ]
+        default_season = (
+            seasons_with_results[0]
+            if seasons_with_results
+            else common["seasons"][0]
+        )
+        selected_season = (
+            season if season in common["seasons"] else default_season
+        )
+
+        season_races = (
+            db.query(Race)
+            .filter_by(season=selected_season)
+            .order_by(Race.round_num)
+            .all()
+        )
+        rows = db.query(RaceResult).filter_by(season=selected_season).all()
+
+        finished_rounds = sorted({r.round_num for r in rows})
+        completed_races = [
+            r for r in season_races if r.round_num in finished_rounds
+        ]
+
+        drivers_map: dict[str, dict] = {}
+        teams_map: dict[str, dict] = {}
+        for row in rows:
+            drv = drivers_map.setdefault(
+                row.driver_code,
+                {
+                    "code": row.driver_code,
+                    "name": row.driver_name,
+                    "team": row.team_name,
+                    "color": TEAM_COLORS.get(row.team_name, "#888899"),
+                    "points": 0.0,
+                    "wins": 0,
+                    "podiums": 0,
+                },
+            )
+            drv["team"] = row.team_name
+            drv["color"] = TEAM_COLORS.get(row.team_name, "#888899")
+            drv["points"] += row.points
+            if row.finish_position == 1:
+                drv["wins"] += 1
+            if 1 <= row.finish_position <= 3:
+                drv["podiums"] += 1
+
+            team = teams_map.setdefault(
+                row.team_name,
+                {
+                    "name": row.team_name,
+                    "color": TEAM_COLORS.get(row.team_name, "#888899"),
+                    "points": 0.0,
+                    "wins": 0,
+                },
+            )
+            team["points"] += row.points
+            if row.finish_position == 1:
+                team["wins"] += 1
+
+        top_drivers = sorted(
+            drivers_map.values(),
+            key=lambda x: (x["points"], x["wins"]),
+            reverse=True,
+        )
+        top_teams = sorted(
+            teams_map.values(),
+            key=lambda x: (x["points"], x["wins"]),
+            reverse=True,
+        )
+
+        selected_race = None
+        if completed_races:
+            if round_num is not None:
+                selected_race = next(
+                    (r for r in completed_races if r.round_num == round_num),
+                    completed_races[-1],
+                )
+            else:
+                selected_race = completed_races[-1]
+
+        chart = None
+        if selected_race is not None:
+            race_results = [
+                r for r in rows if r.round_num == selected_race.round_num
+            ]
+            chart = build_position_chart(race_results)
+
+        summary = {
+            "total_races": len(season_races),
+            "finished_races": len(finished_rounds),
+            "leader_driver": top_drivers[0] if top_drivers else None,
+            "leader_team": top_teams[0] if top_teams else None,
+            "unique_winners": sum(1 for d in top_drivers if d["wins"] > 0),
+        }
+
+        return templates.TemplateResponse(
+            request=request,
+            name="home.html",
+            context={
+                **common,
+                "selected_season": selected_season,
+                "summary": summary,
+                "top_drivers": top_drivers[:5],
+                "top_teams": top_teams[:5],
+                "completed_races": completed_races,
+                "selected_race": selected_race,
+                "chart": chart,
+            },
+        )
+    finally:
+        db.close()
+
+
 @app.get("/schedule", response_class=HTMLResponse)
-def schedule_page(request: Request, season: int | None = Query(default=None)):
-    """Страница расписания и выбора этапов сезона."""
+def schedule_page(request: Request, season: int | None = Query(default=None)):  # страница с расписанием
     db = SessionLocal()
     try:
         common = get_common_context(db)
@@ -135,7 +334,6 @@ def schedule_page(request: Request, season: int | None = Query(default=None)):
 
 @app.get("/race/{season}/{round_num}", response_class=HTMLResponse)
 def race_detail_page(request: Request, season: int, round_num: int):
-    """Страница этапа: погода, практики и результаты гонки из локальной БД."""
     db = SessionLocal()
     try:
         race = (
@@ -157,15 +355,6 @@ def race_detail_page(request: Request, season: int, round_num: int):
             .filter_by(season=season, round_num=round_num)
             .first()
         )
-        practice_rows = (
-            db.query(PracticeResult)
-            .filter_by(season=season, round_num=round_num)
-            .order_by(PracticeResult.session_name, PracticeResult.position)
-            .all()
-        )
-        practices: dict[str, list[PracticeResult]] = {}
-        for row in practice_rows:
-            practices.setdefault(row.session_name, []).append(row)
 
         all_races = (
             db.query(Race)
@@ -182,7 +371,6 @@ def race_detail_page(request: Request, season: int, round_num: int):
                 "race": race,
                 "results": results,
                 "weather": weather,
-                "practices": practices,
                 "all_races": all_races,
             },
         )
@@ -191,18 +379,27 @@ def race_detail_page(request: Request, season: int, round_num: int):
 
 
 @app.get("/standings", response_class=HTMLResponse)
-def standings_page(request: Request, season: int | None = Query(default=None)):
-    """Страница с отдельными таблицами личного и командного зачёта."""
+def standings_page(request: Request, season: int | None = Query(default=None)):   # страница с зачетами
     db = SessionLocal()
     try:
         common = get_common_context(db)
+        seasons_with_results = [
+            row[0]
+            for row in db.query(RaceResult.season)
+            .distinct()
+            .order_by(desc(RaceResult.season))
+            .all()
+        ]
+        default_season = (
+            seasons_with_results[0]
+            if seasons_with_results
+            else common["seasons"][0]
+        )
         selected_season = (
-            season if season in common["seasons"] else common["seasons"][0]
+            season if season in common["seasons"] else default_season
         )
 
-        rows = (
-            db.query(RaceResult).filter_by(season=selected_season).all()
-        )
+        rows = db.query(RaceResult).filter_by(season=selected_season).all()
 
         drivers_map: dict[str, dict] = {}
         teams_map: dict[str, dict] = {}
@@ -214,12 +411,14 @@ def standings_page(request: Request, season: int | None = Query(default=None)):
                     "code": row.driver_code,
                     "name": row.driver_name,
                     "team": row.team_name,
+                    "color": TEAM_COLORS.get(row.team_name, "#888899"),
                     "points": 0.0,
                     "wins": 0,
                     "podiums": 0,
                 },
             )
             drv["team"] = row.team_name
+            drv["color"] = TEAM_COLORS.get(row.team_name, "#888899")
             drv["points"] += row.points
             if row.finish_position == 1:
                 drv["wins"] += 1
@@ -230,6 +429,7 @@ def standings_page(request: Request, season: int | None = Query(default=None)):
                 row.team_name,
                 {
                     "name": row.team_name,
+                    "color": TEAM_COLORS.get(row.team_name, "#888899"),
                     "points": 0.0,
                     "wins": 0,
                     "podiums": 0,
@@ -268,7 +468,6 @@ def standings_page(request: Request, season: int | None = Query(default=None)):
 
 @app.get("/driver/{code}", response_class=HTMLResponse)
 def driver_profile_page(request: Request, code: str):
-    """Профиль пилота со статистикой из БД, историей гонок и Instagram."""
     db = SessionLocal()
     try:
         driver = db.query(Driver).filter_by(code=code.upper()).first()
@@ -281,7 +480,6 @@ def driver_profile_page(request: Request, code: str):
             .order_by(desc(RaceResult.season), desc(RaceResult.round_num))
             .all()
         )
-
         races_lookup = {
             (r.season, r.round_num): r.grand_prix
             for r in db.query(Race).all()
@@ -291,11 +489,8 @@ def driver_profile_page(request: Request, code: str):
         wins = sum(1 for r in results if r.finish_position == 1)
         podiums = sum(1 for r in results if 1 <= r.finish_position <= 3)
         dnfs = sum(1 for r in results if is_dnf_status(r.status))
-        best_finish = (
-            min(r.finish_position for r in results if r.finish_position > 0)
-            if results
-            else "-"
-        )
+        valid_finishes = [r.finish_position for r in results if r.finish_position > 0]
+        best_finish = min(valid_finishes) if valid_finishes else "-"
 
         stats = {
             "starts": len(results),
@@ -334,7 +529,6 @@ def driver_profile_page(request: Request, code: str):
 
 @app.get("/team/{team_name}", response_class=HTMLResponse)
 def team_profile_page(request: Request, team_name: str):
-    """Профиль команды: описание, состав пилотов, надёжность и результаты."""
     db = SessionLocal()
     try:
         team = db.query(Team).filter_by(name=team_name).first()
@@ -386,10 +580,3 @@ def team_profile_page(request: Request, team_name: str):
         )
     finally:
         db.close()
-
-
-@app.post("/sync")
-def manual_sync():
-    """Принудительно обновляет базу данных по кнопке из интерфейса."""
-    sync_database_safe(force=True)
-    return RedirectResponse(url="/schedule", status_code=303)
